@@ -63,6 +63,36 @@ if (!messagesCols.includes("first_name")) {
   db.prepare("ALTER TABLE messages ADD COLUMN first_name TEXT").run();
 }
 
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS blocklist (
+    user_id INTEGER PRIMARY KEY,
+    username TEXT,
+    blocked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reason TEXT
+  )
+`).run();
+
+function blockUser({ userId, username, reason }) {
+  return db.prepare(`
+    INSERT INTO blocklist (user_id, username, reason)
+    VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, reason = excluded.reason, blocked_at = CURRENT_TIMESTAMP
+  `).run(userId, username || null, reason || null);
+}
+
+function unblockUser(userId) {
+  return db.prepare(`DELETE FROM blocklist WHERE user_id = ?`).run(userId);
+}
+
+function isBlockedUser(userId) {
+  const row = db.prepare(`SELECT user_id FROM blocklist WHERE user_id = ?`).get(userId);
+  return Boolean(row);
+}
+
+function getBlockedUsers() {
+  return db.prepare(`SELECT * FROM blocklist ORDER BY blocked_at DESC`).all();
+}
+
 function normalizeUsername(value) {
   if (!value) return "";
   return String(value).replace(/^@/, "").trim().toLowerCase();
@@ -455,4 +485,8 @@ module.exports = {
   getRepresentativeChatIds,
   getMessageById,
   updateReplyStatusById,
+  blockUser,
+  unblockUser,
+  isBlockedUser,
+  getBlockedUsers,
 };
