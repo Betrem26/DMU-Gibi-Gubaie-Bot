@@ -21,5 +21,5 @@ test("returns guidance when a representative sends a normal message instead of a
   const guidance = getRepresentativeReplyGuidance();
 
   assert.match(guidance, /reply/i);
-  assert.match(guidance, /forwarded/i);
+  assert.match(guidance, /my_pending/i);
 });

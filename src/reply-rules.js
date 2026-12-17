@@ -8,9 +8,9 @@ function isReplyToForwardedStudentMessage(message) {
 
 function getRepresentativeReplyGuidance() {
   return (
-    "📩 እባክዎ ለተማሪው ምላሽ በተላከው forwarded student message ላይ Reply / መልስ ይጠቀሙ።\n\n" +
-    "እዚህ ጋር ያለው ተራ መልዕክት አይላክም።\n\n" +
-    "Reply ካልሆነ ተማሪው አይቀበልም።"
+    "📩 ለተማሪው ምላሽ ለመስጠት፡\n\n" +
+    "↩️ የደረሰዎትን የተማሪ መልዕክት ይምረጡ፣ ከዚያ Reply / መልስ ይጫኑ።\n\n" +
+    "ወይም /my_pending ብለው ያልተመለሱ መልዕክቶችን ተመልክተው [↩ መልስ] ቁልፍ ይጫኑ።"
   );
 }
 
