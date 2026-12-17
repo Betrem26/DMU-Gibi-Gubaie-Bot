@@ -1113,6 +1113,35 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
   // Silently ignore blocked users
   if (storage.isBlockedUser(ctx.from.id)) return;
 
+  // If admin, show sender info for any unrecognized message to help with blocking
+  if (isAdminUser(ctx)) {
+    // Admin messages are handled normally below
+  } else if (!storage.isRepresentativeUser(ctx.from.id, ctx.from.username)) {
+    // For non-rep, non-admin users — notify admin of sender ID silently in background
+    const adminChatIds = getAdminChatIds();
+    const adminChatIdsFromDb = getAdminUsernames()
+      .map((u) => storage.findRepresentativeByUsername(u))
+      .filter(Boolean)
+      .map((r) => Number(r.chat_id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    const allAdminIds = Array.from(new Set([...adminChatIds, ...adminChatIdsFromDb]));
+    // Only notify if the message seems like spam (non-Amharic or unknown user with no selection)
+    const selection = userSelections.get(ctx.from.id);
+    if (!selection) {
+      // Unknown user with no active selection — could be spam
+      for (const adminId of allAdminIds) {
+        bot.telegram.sendMessage(
+          adminId,
+          `⚠️ ያልታወቀ መልዕክት ደረሰ\n\n` +
+          `🆔 User ID: ${ctx.from.id}\n` +
+          `👤 ስም: ${[ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "(none)"}\n` +
+          `🔗 Username: ${ctx.from.username ? "@" + ctx.from.username : "(none)"}\n\n` +
+          `ለማገድ: /block ${ctx.from.id}`
+        ).catch(() => {});
+      }
+    }
+  }
+
   // Rep inline reply flow
   if (repReplyState.has(ctx.from.id)) {
     const state = repReplyState.get(ctx.from.id);
