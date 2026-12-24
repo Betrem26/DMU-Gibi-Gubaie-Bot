@@ -1109,6 +1109,41 @@ bot.action(/^rep_reply_(\d+)$/, async (ctx) => {
   );
 });
 
+// /block <user_id> [reason] — admin only
+bot.command("block", async (ctx) => {
+  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
+  const args = (ctx.message.text || "").split(/\s+/).slice(1);
+  if (!args.length) return ctx.reply("⚠️ አጠቃቀም: /block <user_id> [ምክንያት]");
+  const userId = Number(args[0]);
+  if (!Number.isFinite(userId) || userId <= 0) return ctx.reply("❌ ትክክለኛ Telegram ID ያስፈልጋል።");
+  const reason = args.slice(1).join(" ") || null;
+  storage.blockUser({ userId, username: null, reason });
+  await ctx.reply(`🚫 ተጠቃሚ ${userId} ታግዷል።${reason ? `\nምክንያት: ${reason}` : ""}`);
+});
+
+// /unblock <user_id> — admin only
+bot.command("unblock", async (ctx) => {
+  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
+  const args = (ctx.message.text || "").split(/\s+/).slice(1);
+  if (!args.length) return ctx.reply("⚠️ አጠቃቀም: /unblock <user_id>");
+  const userId = Number(args[0]);
+  if (!Number.isFinite(userId) || userId <= 0) return ctx.reply("❌ ትክክለኛ Telegram ID ያስፈልጋል።");
+  const info = storage.unblockUser(userId);
+  if (info.changes === 0) return ctx.reply(`⚠️ ተጠቃሚ ${userId} በቀድሞ ዝርዝር ውስጥ አልነበረም።`);
+  await ctx.reply(`✅ ተጠቃሚ ${userId} እገዳው ተነስቷል።`);
+});
+
+// /blocklist — admin only
+bot.command("blocklist", async (ctx) => {
+  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
+  const blocked = storage.getBlockedUsers();
+  if (!blocked.length) return ctx.reply("✅ የታገዱ ተጠቃሚዎች የሉም።");
+  const lines = blocked.map((b, i) =>
+    `${i + 1}. ID: ${b.user_id}${b.username ? ` | @${b.username}` : ""}${b.reason ? ` | ${b.reason}` : ""}`
+  );
+  await ctx.reply(`🚫 የታገዱ ተጠቃሚዎች — ${blocked.length}\n\n${lines.join("\n")}`);
+});
+
 bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], async (ctx) => {
   // Silently ignore blocked users
   if (storage.isBlockedUser(ctx.from.id)) return;
@@ -1246,41 +1281,6 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
 
 bot.catch((error, ctx) => {
   console.error(`Bot error for ${ctx.updateType}:`, error && (error.description || error.message || error));
-});
-
-// /block <user_id> [reason] — admin only
-bot.command("block", async (ctx) => {
-  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
-  const args = (ctx.message.text || "").split(/\s+/).slice(1);
-  if (!args.length) return ctx.reply("⚠️ አጠቃቀም: /block <user_id> [ምክንያት]");
-  const userId = Number(args[0]);
-  if (!Number.isFinite(userId) || userId <= 0) return ctx.reply("❌ ትክክለኛ Telegram ID ያስፈልጋል።");
-  const reason = args.slice(1).join(" ") || null;
-  storage.blockUser({ userId, username: null, reason });
-  await ctx.reply(`🚫 ተጠቃሚ ${userId} ታግዷል።${reason ? `\nምክንያት: ${reason}` : ""}`);
-});
-
-// /unblock <user_id> — admin only
-bot.command("unblock", async (ctx) => {
-  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
-  const args = (ctx.message.text || "").split(/\s+/).slice(1);
-  if (!args.length) return ctx.reply("⚠️ አጠቃቀም: /unblock <user_id>");
-  const userId = Number(args[0]);
-  if (!Number.isFinite(userId) || userId <= 0) return ctx.reply("❌ ትክክለኛ Telegram ID ያስፈልጋል።");
-  const info = storage.unblockUser(userId);
-  if (info.changes === 0) return ctx.reply(`⚠️ ተጠቃሚ ${userId} በቀድሞ ዝርዝር ውስጥ አልነበረም።`);
-  await ctx.reply(`✅ ተጠቃሚ ${userId} እገዳው ተነስቷል።`);
-});
-
-// /blocklist — admin only
-bot.command("blocklist", async (ctx) => {
-  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
-  const blocked = storage.getBlockedUsers();
-  if (!blocked.length) return ctx.reply("✅ የታገዱ ተጠቃሚዎች የሉም።");
-  const lines = blocked.map((b, i) =>
-    `${i + 1}. ID: ${b.user_id}${b.username ? ` | @${b.username}` : ""}${b.reason ? ` | ${b.reason}` : ""}`
-  );
-  await ctx.reply(`🚫 የታገዱ ተጠቃሚዎች — ${blocked.length}\n\n${lines.join("\n")}`);
 });
 
 bot.launch();
