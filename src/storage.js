@@ -486,6 +486,21 @@ function getMessageById(id) {
   return db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
 }
 
+function getMessagesByOriginalId(originalMessageId, studentChatId) {
+  return db.prepare(`
+    SELECT * FROM messages
+    WHERE original_message_id = ? AND student_chat_id = ?
+  `).all(originalMessageId, studentChatId);
+}
+
+function markSiblingMessagesAnswered({ originalMessageId, studentChatId, answeredByRepChatId }) {
+  return db.prepare(`
+    UPDATE messages
+    SET reply_status = 'answered', replied_at = CURRENT_TIMESTAMP
+    WHERE original_message_id = ? AND student_chat_id = ? AND reply_status = 'pending'
+  `).run(originalMessageId, studentChatId);
+}
+
 function updateReplyStatusById({ id, status }) {
   return db.prepare(
     `UPDATE messages SET reply_status = ?, replied_at = CURRENT_TIMESTAMP WHERE id = ?`
@@ -518,6 +533,8 @@ module.exports = {
   getUniqueStudentChatIds,
   getRepresentativeChatIds,
   getMessageById,
+  getMessagesByOriginalId,
+  markSiblingMessagesAnswered,
   updateReplyStatusById,
   blockUser,
   unblockUser,

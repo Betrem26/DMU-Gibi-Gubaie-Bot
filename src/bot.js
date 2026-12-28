@@ -249,6 +249,41 @@ function getStatusForMediaType(type) {
   return false;
 }
 
+function getReplyingRepUsername(ctx) {
+  const rep = storage.findRepresentativeByUserId(ctx.from.id);
+  return (rep && rep.username) || ctx.from.username || "ተወካይ";
+}
+
+async function notifySiblingRepresentatives({
+  siblings,
+  currentRepChatId,
+  messageId,
+  messageText,
+  replyText,
+  repUsername,
+}) {
+  const preview = messageText ? String(messageText).substring(0, 80) : "[ሚዲያ]";
+  const notification =
+    `✅ መልዕክት #${messageId} አስቀድሞ ተመልሷል።\n\n` +
+    `👤 የተማሪ መልዕክት: ${preview}\n` +
+    `📩 የተሰጠው ምላሽ:\n${replyText}\n\n` +
+    `ምላሹ የሰጠው: @${repUsername}`;
+
+  for (const sibling of siblings) {
+    if (!sibling.rep_chat_id) continue;
+    if (Number(sibling.rep_chat_id) === Number(currentRepChatId)) continue;
+
+    try {
+      await bot.telegram.sendMessage(Number(sibling.rep_chat_id), notification);
+    } catch (error) {
+      console.error(
+        `Sibling notification failed for chatId ${sibling.rep_chat_id}:`,
+        error.description || error.message,
+      );
+    }
+  }
+}
+
 async function handleRepresentativeReply(ctx) {
   const { message } = ctx;
   const replyTarget = message.reply_to_message;
@@ -266,6 +301,11 @@ async function handleRepresentativeReply(ctx) {
     return true;
   }
 
+  if (relatedMessage.reply_status === 'answered') {
+    await ctx.reply('ℹ️ ይህ መልዕክት አስቀድሞ ተመልሷል። ተማሪው ምላሽ ተቀብሏል።');
+    return true;
+  }
+
   const replyText = message.text || message.caption || "📩 ምላሽ ተቀብሏል።";
 
   try {
@@ -273,6 +313,26 @@ async function handleRepresentativeReply(ctx) {
       Number(relatedMessage.student_chat_id),
       `📩 ከደ/ማ/ዩ ግ/ጉባኤ የተላከ ምላሽ፦\n\n${replyText}`,
     );
+
+    const siblingMessages = storage.getMessagesByOriginalId(
+      relatedMessage.original_message_id,
+      relatedMessage.student_chat_id,
+    );
+
+    storage.markSiblingMessagesAnswered({
+      originalMessageId: relatedMessage.original_message_id,
+      studentChatId: relatedMessage.student_chat_id,
+      answeredByRepChatId: ctx.chat.id,
+    });
+
+    await notifySiblingRepresentatives({
+      siblings: siblingMessages,
+      currentRepChatId: ctx.chat.id,
+      messageId: relatedMessage.id,
+      messageText: relatedMessage.message_text,
+      replyText,
+      repUsername: getReplyingRepUsername(ctx),
+    });
 
     storage.updateReplyStatus({
       forwardedMessageId,
@@ -1258,11 +1318,39 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
 
     repReplyState.delete(ctx.from.id);
 
+    const currentQuestion = storage.getMessageById(state.questionId);
+    if (currentQuestion && currentQuestion.reply_status === 'answered') {
+      await ctx.reply(`ℹ️ መልዕክት #${state.questionId} አስቀድሞ ተመልሷል። ተማሪው ምላሽ ተቀብሏል።`);
+      return;
+    }
+
     try {
       await ctx.telegram.sendMessage(
         state.studentChatId,
         `📩 ከደ/ማ/ዩ ግ/ጉባኤ የተላከ ምላሽ፦\n\n${replyText}`
       );
+
+      if (currentQuestion) {
+        const siblingMessages = storage.getMessagesByOriginalId(
+          currentQuestion.original_message_id,
+          currentQuestion.student_chat_id,
+        );
+
+        storage.markSiblingMessagesAnswered({
+          originalMessageId: currentQuestion.original_message_id,
+          studentChatId: currentQuestion.student_chat_id,
+          answeredByRepChatId: ctx.chat.id,
+        });
+
+        await notifySiblingRepresentatives({
+          siblings: siblingMessages,
+          currentRepChatId: ctx.chat.id,
+          messageId: currentQuestion.id,
+          messageText: currentQuestion.message_text,
+          replyText,
+          repUsername: getReplyingRepUsername(ctx),
+        });
+      }
 
       storage.updateReplyStatusById({ id: state.questionId, status: 'answered' });
 
