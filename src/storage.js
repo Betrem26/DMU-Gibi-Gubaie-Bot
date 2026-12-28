@@ -507,6 +507,12 @@ function updateReplyStatusById({ id, status }) {
   ).run(status, id);
 }
 
+function reopenMessage(id) {
+  return db.prepare(
+    `UPDATE messages SET reply_status = 'pending', replied_at = NULL WHERE id = ?`
+  ).run(id);
+}
+
 module.exports = {
   db,
   normalizeUsername,
@@ -536,6 +542,7 @@ module.exports = {
   getMessagesByOriginalId,
   markSiblingMessagesAnswered,
   updateReplyStatusById,
+  reopenMessage,
   blockUser,
   unblockUser,
   isBlockedUser,

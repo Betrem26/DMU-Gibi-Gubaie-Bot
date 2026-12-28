@@ -302,8 +302,11 @@ async function handleRepresentativeReply(ctx) {
   }
 
   if (relatedMessage.reply_status === 'answered') {
-    await ctx.reply('ℹ️ ይህ መልዕክት አስቀድሞ ተመልሷል። ተማሪው ምላሽ ተቀብሏል።');
-    return true;
+    if (!isAdminUser(ctx)) {
+      await ctx.reply('ℹ️ ይህ መልዕክት አስቀድሞ ተመልሷል። ተማሪው ምላሽ ተቀብሏል።');
+      return true;
+    }
+    // Admin can override — fall through and re-reply
   }
 
   const replyText = message.text || message.caption || "📩 ምላሽ ተቀብሏል።";
@@ -504,6 +507,7 @@ async function registerBotCommands() {
           { command: 'unblock', description: 'እገዳ አንሳ' },
           { command: 'blocklist', description: 'የታገዱ ዝርዝር' },
           { command: 'blocked_messages', description: 'የታገዱ መልዕክቶች' },
+          { command: 'reopen', description: 'መልዕክት እንደገና ክፈት' },
         ],
         { scope: { type: 'chat', chat_id: chatId } }
       );
@@ -1183,7 +1187,10 @@ bot.action(/^rep_reply_(\d+)$/, async (ctx) => {
     return ctx.reply(`⚠️ መልዕክት #${questionId} አልተገኘም።`);
   }
   if (msg.reply_status === 'answered') {
-    return ctx.reply(`ℹ️ መልዕክት #${questionId} አስቀድሞ ተመልሷል።`);
+    if (!isAdminUser(ctx)) {
+      return ctx.reply(`ℹ️ መልዕክት #${questionId} አስቀድሞ ተመልሷል።`);
+    }
+    // Admin can override — fall through and re-reply
   }
 
   repReplyState.set(ctx.from.id, {
@@ -1195,6 +1202,20 @@ bot.action(/^rep_reply_(\d+)$/, async (ctx) => {
   await ctx.reply(
     `✍️ ለ #${questionId} (${msg.department_name}) መልስዎን ይጻፉ።\n\n❌ ለመሰረዝ /cancel ይጻፉ።`
   );
+});
+
+// /reopen <message_id> — admin only, marks answered message back to pending
+bot.command("reopen", async (ctx) => {
+  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
+  const args = (ctx.message.text || "").split(/\s+/).slice(1);
+  if (!args.length) return ctx.reply("⚠️ አጠቃቀም: /reopen <message_id>");
+  const id = Number(args[0]);
+  if (!Number.isFinite(id) || id <= 0) return ctx.reply("❌ ትክክለኛ መልዕክት ID ያስፈልጋል።");
+  const msg = storage.getMessageById(id);
+  if (!msg) return ctx.reply(`⚠️ መልዕክት #${id} አልተገኘም።`);
+  if (msg.reply_status === 'pending') return ctx.reply(`ℹ️ መልዕክት #${id} አስቀድሞ ያልተመለሰ ሁኔታ ላይ ነው።`);
+  storage.reopenMessage(id);
+  await ctx.reply(`🔄 መልዕክት #${id} እንደገና ተከፍቷል። ተወካዮች አሁን መልስ መስጠት ይችላሉ።`);
 });
 
 // /blocked_messages — admin only
