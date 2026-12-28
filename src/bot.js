@@ -443,6 +443,7 @@ async function registerBotCommands() {
           { command: 'block', description: 'ተጠቃሚ አግድ' },
           { command: 'unblock', description: 'እገዳ አንሳ' },
           { command: 'blocklist', description: 'የታገዱ ዝርዝር' },
+          { command: 'blocked_messages', description: 'የታገዱ መልዕክቶች' },
         ],
         { scope: { type: 'chat', chat_id: chatId } }
       );
@@ -513,6 +514,7 @@ bot.command("admin", async (ctx) => {
       ],
       [
         Markup.button.callback('📈 ሙሉ ሪፖርት', 'admin_report'),
+        Markup.button.callback('🚫 የታገዱ መልዕክቶች', 'admin_blocked_messages'),
       ],
     ])
   );
@@ -614,6 +616,32 @@ bot.action('admin_report', async (ctx) => {
   }
   await ctx.answerCbQuery();
   await handleFullReport(ctx);
+});
+
+bot.action('admin_blocked_messages', async (ctx) => {
+  if (!isAdminUser(ctx)) {
+    await ctx.answerCbQuery('⚠️ ተፈቃጅ አይደሉም።');
+    return;
+  }
+  await ctx.answerCbQuery();
+  const msgs = storage.getBlockedMessages();
+  const total = storage.getBlockedMessageCount();
+  if (!msgs.length) return ctx.reply("✅ ከታገዱ ተጠቃሚዎች ምንም መልዕክት የለም።");
+  const header = `🚫 የታገዱ ተጠቃሚዎች መልዕክቶች — ${total} ጠቅላላ\n\n`;
+  const lines = msgs.map((m, i) => {
+    const sender = m.username ? `@${m.username}` : (m.first_name || `ID: ${m.user_id}`);
+    const preview = m.message_text ? m.message_text.substring(0, 60) : `[${m.message_type}]`;
+    return `${i + 1}. ${sender} (${m.user_id})\n   💬 ${preview}\n   🕐 ${timeAgo(m.created_at)}`;
+  });
+  let chunk = header;
+  for (const line of lines) {
+    if ((chunk + line).length > 3800) {
+      await ctx.reply(chunk);
+      chunk = "";
+    }
+    chunk += line + "\n\n";
+  }
+  if (chunk.trim()) await ctx.reply(chunk);
 });
 
 bot.command("list_reps", async (ctx) => {
@@ -1109,6 +1137,30 @@ bot.action(/^rep_reply_(\d+)$/, async (ctx) => {
   );
 });
 
+// /blocked_messages — admin only
+bot.command("blocked_messages", async (ctx) => {
+  if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
+  const msgs = storage.getBlockedMessages();
+  const total = storage.getBlockedMessageCount();
+  if (!msgs.length) return ctx.reply("✅ ከታገዱ ተጠቃሚዎች ምንም መልዕክት የለም።");
+  const header = `🚫 የታገዱ ተጠቃሚዎች መልዕክቶች — ${total} ጠቅላላ (የቅርብ 100)\n\n`;
+  const lines = msgs.map((m, i) => {
+    const sender = m.username ? `@${m.username}` : (m.first_name || `ID: ${m.user_id}`);
+    const preview = m.message_text ? m.message_text.substring(0, 60) : `[${m.message_type}]`;
+    return `${i + 1}. ${sender} (${m.user_id})\n   💬 ${preview}\n   🕐 ${timeAgo(m.created_at)}${m.block_reason ? `\n   📌 ምክንያት: ${m.block_reason}` : ""}`;
+  });
+  // Split into chunks to avoid 4096 char limit
+  let chunk = header;
+  for (const line of lines) {
+    if ((chunk + line).length > 3800) {
+      await ctx.reply(chunk);
+      chunk = "";
+    }
+    chunk += line + "\n\n";
+  }
+  if (chunk.trim()) await ctx.reply(chunk);
+});
+
 // /block <user_id> [reason] — admin only
 bot.command("block", async (ctx) => {
   if (!isAdminUser(ctx)) return ctx.reply("⚠️ እርስዎ አስተዳዳሪ አይደሉም።");
@@ -1146,7 +1198,22 @@ bot.command("blocklist", async (ctx) => {
 
 bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], async (ctx) => {
   // Silently ignore blocked users
-  if (storage.isBlockedUser(ctx.from.id)) return;
+  if (storage.isBlockedUser(ctx.from.id)) {
+    // Silently log the message then ignore
+    const text = ctx.message.text || ctx.message.caption || null;
+    const type = ctx.message.photo ? 'photo' : ctx.message.document ? 'document' :
+                 ctx.message.voice ? 'voice' : ctx.message.audio ? 'audio' :
+                 ctx.message.video ? 'video' : ctx.message.video_note ? 'video_note' : 'text';
+    storage.recordBlockedMessage({
+      userId: ctx.from.id,
+      username: ctx.from.username || null,
+      firstName: ctx.from.first_name || null,
+      lastName: ctx.from.last_name || null,
+      messageText: text,
+      messageType: type,
+    });
+    return;
+  }
 
   // Notify admin only when a non-Ethiopic message arrives from an unknown user with no active selection
   if (!isAdminUser(ctx) && !storage.isRepresentativeUser(ctx.from.id, ctx.from.username)) {

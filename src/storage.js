@@ -72,6 +72,40 @@ db.prepare(`
   )
 `).run();
 
+db.prepare(`
+  CREATE TABLE IF NOT EXISTS blocked_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    username TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    message_text TEXT,
+    message_type TEXT NOT NULL DEFAULT 'text',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )
+`).run();
+
+function recordBlockedMessage({ userId, username, firstName, lastName, messageText, messageType }) {
+  return db.prepare(`
+    INSERT INTO blocked_messages (user_id, username, first_name, last_name, message_text, message_type)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(userId, username || null, firstName || null, lastName || null, messageText || null, messageType || 'text');
+}
+
+function getBlockedMessages() {
+  return db.prepare(`
+    SELECT bm.*, bl.reason as block_reason
+    FROM blocked_messages bm
+    LEFT JOIN blocklist bl ON bl.user_id = bm.user_id
+    ORDER BY bm.created_at DESC
+    LIMIT 100
+  `).all();
+}
+
+function getBlockedMessageCount() {
+  return db.prepare(`SELECT COUNT(*) as count FROM blocked_messages`).get().count;
+}
+
 function blockUser({ userId, username, reason }) {
   return db.prepare(`
     INSERT INTO blocklist (user_id, username, reason)
@@ -489,4 +523,7 @@ module.exports = {
   unblockUser,
   isBlockedUser,
   getBlockedUsers,
+  recordBlockedMessage,
+  getBlockedMessages,
+  getBlockedMessageCount,
 };
