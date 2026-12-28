@@ -1152,9 +1152,10 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
   if (!isAdminUser(ctx) && !storage.isRepresentativeUser(ctx.from.id, ctx.from.username)) {
     const selection = userSelections.get(ctx.from.id);
     const text = ctx.message.text || ctx.message.caption || '';
-    // Only flag if: no active department selection AND text contains no Ethiopic characters
+    // Only flag if: no active department selection AND text contains no Ethiopic or Latin characters
     const hasEthiopic = /[\u1200-\u137F]/.test(text);
-    if (!selection && text && !hasEthiopic) {
+    const hasLatin = /[a-zA-Z]/.test(text);
+    if (!selection && text && !hasEthiopic && !hasLatin) {
       const adminChatIdsFromDb = getAdminUsernames()
         .map((u) => storage.findRepresentativeByUsername(u))
         .filter(Boolean)
