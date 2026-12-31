@@ -1081,6 +1081,7 @@ bot.command('report', async (ctx) => {
 });
 
 bot.start(async (ctx) => {
+  if (storage.isBlockedUser(ctx.from.id)) return;
   const username = normalizeUsername(ctx.from.username);
   const isAdmin = isAdminUser(ctx);
 
@@ -1128,6 +1129,7 @@ bot.start(async (ctx) => {
 
 bot.action(/^dept_(.+)$/, async (ctx) => {
   await ctx.answerCbQuery();
+  if (storage.isBlockedUser(ctx.from.id)) return;
   const departmentId = ctx.match[1];
   const department = getDepartmentById(departmentId);
 
@@ -1153,6 +1155,7 @@ bot.action(/^dept_(.+)$/, async (ctx) => {
 
 bot.action(/^subdept_(.+)$/, async (ctx) => {
   await ctx.answerCbQuery();
+  if (storage.isBlockedUser(ctx.from.id)) return;
   const subDepartmentId = ctx.match[1];
   const result = getSubDepartmentById(subDepartmentId);
 
