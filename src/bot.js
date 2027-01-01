@@ -1303,10 +1303,20 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
   if (!isAdminUser(ctx) && !storage.isRepresentativeUser(ctx.from.id, ctx.from.username)) {
     const selection = userSelections.get(ctx.from.id);
     const text = ctx.message.text || ctx.message.caption || '';
-    // Only flag if: no active department selection AND text contains no Ethiopic or Latin characters
+    // Block entirely if text contains no Ethiopic or Latin characters (Russian, Chinese, Arabic etc.)
     const hasEthiopic = /[\u1200-\u137F]/.test(text);
     const hasLatin = /[a-zA-Z]/.test(text);
-    if (!selection && text && !hasEthiopic && !hasLatin) {
+    if (text && !hasEthiopic && !hasLatin) {
+      // Log as blocked message silently
+      storage.recordBlockedMessage({
+        userId: ctx.from.id,
+        username: ctx.from.username || null,
+        firstName: ctx.from.first_name || null,
+        lastName: ctx.from.last_name || null,
+        messageText: text,
+        messageType: 'text',
+      });
+      // Notify admin
       const adminChatIdsFromDb = getAdminUsernames()
         .map((u) => storage.findRepresentativeByUsername(u))
         .filter(Boolean)
@@ -1316,13 +1326,14 @@ bot.on(["text", "photo", "document", "voice", "audio", "video", "video_note"], a
       for (const adminId of allAdminIds) {
         bot.telegram.sendMessage(
           adminId,
-          `⚠️ ያልታወቀ መልዕክት ደረሰ (ስፓም ሊሆን ይችላል)\n\n` +
+          `⚠️ ያልታወቀ የውጭ ቋንቋ መልዕክት ደረሰ — ወደ ቦቱ አልተላለፈም\n\n` +
           `🆔 User ID: ${ctx.from.id}\n` +
           `👤 ስም: ${[ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "(none)"}\n` +
           `🔗 Username: ${ctx.from.username ? "@" + ctx.from.username : "(none)"}\n\n` +
           `ለማገድ: /block ${ctx.from.id}`
         ).catch(() => {});
       }
+      return; // STOP — do not process further, do not forward to reps
     }
   }
 
